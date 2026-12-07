@@ -66,8 +66,8 @@ runtime and a display. On Linux, with Xvfb installed:
 GDK_BACKEND=x11 PI_MANAGER_DESKTOP_TEST=1 xvfb-run -a go test -run TestNative -v .
 ```
 
-Frontend regression tests can also run with Node.js (18 or newer). Node.js
-is optional and is not needed to build or run Pi-Manager:
+Use the latest Node.js LTS to run the frontend regression tests with the
+same runtime as the release workflow. The app builds and runs without Node.js.
 
 ```sh
 node tests/frontend.test.cjs
