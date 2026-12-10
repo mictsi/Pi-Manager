@@ -289,7 +289,7 @@ ebitengine/purego v0.11.3 — https://github.com/ebitengine/purego
    limitations under the License.
 
 
-golang.org/x/sys v0.50.0 — https://go.googlesource.com/sys
+golang.org/x/sys v0.51.0 — https://go.googlesource.com/sys
 ==========================================================
 
 Copyright 2009 The Go Authors.

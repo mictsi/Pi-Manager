@@ -2,7 +2,7 @@
 
 [Documentation](../README.md#documentation)
 
-Install **Go 1.27.4 or newer**. A C
+Install **Go 1.27.5 or newer**. A C
 compiler and Node.js are not required. Desktop runtimes are needed to run the
 app, even though release compilation uses `CGO_ENABLED=0`.
 
