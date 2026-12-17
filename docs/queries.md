@@ -42,9 +42,13 @@ multi-host searches.
 
 ## Allow or block a domain
 
-Use a row's **Allow** or **Block** button to save an exact domain rule on the
-server shown in that row. Existing exact entries keep their comments and group
-assignments when enabled or moved between lists.
+Use a row's **Allow** or **Block** button to save an exact domain rule on
+**all configured Pi-holes**, even when the host filter shows just one. Each
+Pi-hole keeps its own comments and group assignments for existing exact rules.
+
+The result shows how many servers saved the rule and names any that failed.
+Successful changes stay in place. If a server was offline, reconnect it in
+Settings and click the same action again to retry.
 
 Rules affect future queries. The logged outcome keeps its original color;
 filters, polling and the surrounding page stay in place. To include subdomains,

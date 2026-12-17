@@ -142,3 +142,25 @@ test('per-host Check again replaces the displayed versions and update indicator'
     assert.equal(context.hostHealth.get('1').versions.components[0].status,'current');
     assert(!button.disabled);
 });
+
+test('query actions count disconnected hosts and skip unconfigured slots',async()=>{
+    const servers=[
+        {id:'1',url:'http://one.test',connected:true},
+        {id:'2',url:'http://two.test',label:'Secondary',connected:false},
+        {id:'3',url:''}
+    ];
+    const writes=[],messages=[];
+    const context=vm.createContext({
+        state:{servers},saveQueryDomainRuleOnServer:async(server,domain,type)=>writes.push([server.id,domain,type]),
+        t:(key,values)=>values ? [values.saved,values.total].join('/') : key,
+        humanError:error=>error.message,toast:(message,kind)=>messages.push([message,kind])
+    });
+    vm.runInContext(section('async function saveQueryDomainRule(', 'async function saveQueryDomainRuleOnServer('),context);
+    await context.saveQueryDomainRule('example.test','deny');
+    assert.deepEqual(writes,[['1','example.test','deny']]);
+    assert.deepEqual(messages,[['1/2 · Secondary: disconnected','err']]);
+    servers[1].connected=true;
+    await context.saveQueryDomainRule('example.test','allow');
+    assert.deepEqual(writes.slice(1),[['1','example.test','allow'],['2','example.test','allow']]);
+    assert.deepEqual(messages[1],['2/2','ok']);
+});

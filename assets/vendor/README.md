@@ -1,7 +1,7 @@
 # Sekura reference assets
 
 Vendored, unmodified from the [Sekura Design System](https://apps.tsiortos.com/sekuradesign),
-design-system version 3.2.0:
+design-system version 3.2.2:
 
 - `sekura.css`: https://apps.tsiortos.com/sekuradesign/css/sekura.css
 - `sekura.iife.min.js`: https://apps.tsiortos.com/sekuradesign/js/sekura.iife.min.js

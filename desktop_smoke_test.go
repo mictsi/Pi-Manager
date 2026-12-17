@@ -388,12 +388,13 @@ func TestNativeDesktop(t *testing.T) {
                 await wait(()=>queryRow("1:1").querySelector('[data-query-action="allow"]').disabled);
                 await state.page.refresh();
                 assert(queryRow("1:1")===allowedQuery && queryRow("1:1").querySelector('[data-query-action="deny"]').disabled,"Polling lost query action interlock or replaced the row");
+                assert(queryRow("2:1").querySelector('[data-query-action="deny"]').disabled,"Another host could reverse a pending rule");
                 releaseQueryAction();await wait(()=>!queryRow("1:1").querySelector('[data-query-action="allow"]').disabled);
                 window.nativeRequest=originalQueryRequest;
                 const queryDomains=async id=>JSON.parse((await inspectNativeRequest(id,"/domains","GET","",false)).body).domains;
                 let queryRules=await queryDomains("1");
                 assert(queryRules.some(item=>item.domain==="example.com" && item.type==="allow" && item.kind==="exact" && item.enabled && item.groups[0]===0),"Query allow did not create an exact allow rule");
-                assert(!(await queryDomains("2")).some(item=>item.domain==="example.com"),"Query allow modified a different server");
+                assert((await queryDomains("2")).some(item=>item.domain==="example.com" && item.type==="allow" && item.enabled),"Query allow missed the secondary");
                 await api(serverById("1"),"/domains/allow/exact/example.com",{method:"PUT",body:{comment:"existing query rule",groups:[3],enabled:false}});
                 queryRow("1:1").querySelector('[data-query-action="allow"]').click();await wait(()=>!queryRow("1:1").querySelector('[data-query-action="allow"]').disabled);
                 queryRules=await queryDomains("1");
@@ -402,13 +403,16 @@ func TestNativeDesktop(t *testing.T) {
                 queryRules=await queryDomains("1");
                 const deniedQueryRule=queryRules.find(item=>item.domain==="example.com");
                 assert(deniedQueryRule.type==="deny" && deniedQueryRule.kind==="exact" && deniedQueryRule.comment==="existing query rule" && deniedQueryRule.groups[0]===3 && !queryRules.some(item=>item.domain==="example.com" && item.type==="allow"),"Query deny did not move the exact allow rule or preserve its metadata");
+                assert((await queryDomains("2")).some(item=>item.domain==="example.com" && item.type==="deny" && item.groups[0]===0 && item.enabled),"Query block missed the secondary or copied main groups");
                 assert(queryRow("1:1").dataset.queryOutcome==="allowed","Saving a rule rewrote a historical query result");
                 await api(serverById("1"),"/domains/allow/exact",{method:"POST",body:{domain:["example.com"],type:"allow",kind:"exact",enabled:true,groups:[0]}});
                 queryRow("1:1").querySelector('[data-query-action="deny"]').click();await wait(()=>!queryRow("1:1").querySelector('[data-query-action="deny"]').disabled);
                 queryRules=await queryDomains("1");assert(queryRules.filter(item=>item.domain==="example.com").length===1 && queryRules.find(item=>item.domain==="example.com").type==="deny","Query deny retained a conflicting exact allow rule");
-                window.nativeRequest=async(...args)=>args[1].startsWith("/domains/") && args[2]==="POST" ? {status:200,body:'{"processed":{"errors":[{"error":"query rule rejected"}]}}'} : originalQueryRequest(...args);
+                window.nativeRequest=async(...args)=>args[0]==="2" && args[1].startsWith("/domains/") && args[2]==="POST" ? {status:200,body:'{"processed":{"errors":[{"error":"query rule rejected"}]}}'} : originalQueryRequest(...args);
                 queryRow("2:2").querySelector('[data-query-action="allow"]').click();await wait(()=>!queryRow("2:2").querySelector('[data-query-action="allow"]').disabled);
                 assert(document.getElementById("errorArea").textContent.includes("query rule rejected"),"Per-item query rule rejection was hidden");
+                assert((await queryDomains("1")).some(item=>item.domain==="older.example.com" && item.type==="allow"),"Secondary rejection prevented a successful write to main");
+                await api(serverById("1"),"/domains/allow/exact/older.example.com",{method:"DELETE"});
                 assert(!(await queryDomains("2")).some(item=>item.domain==="older.example.com"),"Rejected query action changed the server");
                 window.nativeRequest=async(...args)=>{
                     const result=await originalQueryRequest(...args);
@@ -452,7 +456,7 @@ func TestNativeDesktop(t *testing.T) {
                 assert(state.page.paused && document.querySelector("[data-pause]").textContent===t("resumeQueries"),"Paused state did not survive navigation");
                 document.querySelector("[data-pause]").click();await wait(()=>!state.page.busy && !state.page.paused);
                 assert(document.querySelector(".refresh-interval").value==="2000","Resume lost the selected interval");
-                await api(serverById("1"),"/domains/deny/exact/example.com",{method:"DELETE"});
+                for(const id of ["1","2"])await api(serverById(id),"/domains/deny/exact/example.com",{method:"DELETE"});
                 await switchTab("domains");
                 const domainForm=document.getElementById("recordForm"),domainTable=document.querySelector("table"),domainFilter=document.querySelector("[data-record-filter]");
                 const originalRows=[...document.querySelectorAll("tbody tr[data-key]")];

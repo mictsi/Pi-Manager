@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-var version = "0.2.17"
+var version = "0.2.18"
 
 //go:embed assets/THIRD_PARTY.txt
 var thirdPartyNotices string

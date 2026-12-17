@@ -664,7 +664,19 @@ function queryDomainName(query) {
     const domain=String(query.domain || "").trim().replace(/\.$/,"");
     return !domain || /^(?:hidden|\(hidden\))$/i.test(domain) || /[\s/<>]/.test(domain) ? "" : domain;
 }
-async function saveQueryDomainRule(server,domain,type) {
+const changingDomains = new Set();
+async function saveQueryDomainRule(domain,type) {
+    const targets=state.servers.filter(server=>server.url);
+    const results=await Promise.allSettled(targets.map(async server=>{
+        if(!server.connected)throw new Error(t("disconnected"));
+        await saveQueryDomainRuleOnServer(server,domain,type);
+    }));
+    const failures=results.flatMap((result,index)=>result.status==="rejected"
+        ? [targets[index].label+": "+humanError(result.reason)] : []);
+    const summary=t("queryDomainResult",{action:t(type),domain,saved:targets.length-failures.length,total:targets.length});
+    toast([summary,...failures].join(" · "),failures.length ? "err" : "ok");
+}
+async function saveQueryDomainRuleOnServer(server,domain,type) {
     const data=await api(server,"/domains");
     const exact=(data?.domains || []).filter(item=>item.kind === "exact" && item.domain.toLowerCase() === domain.toLowerCase());
     const desired=exact.find(item=>item.type === type),opposite=exact.find(item=>item.type !== type),existing=desired || opposite;
@@ -682,7 +694,7 @@ function statusLabel(status) {
 }
 async function renderQueries(container, page) {
     const model = {...{range:6,filter:"",server:"all",client:"all",type:"all",status:"all",pageSize:50,page:0,sort:"time",direction:-1},...preference("queries",{})};
-    const rows = new Map(), cursors = new Map(), clientNames = new Map(), latest = new Map(), changingDomains = new Set();
+    const rows = new Map(), cursors = new Map(), clientNames = new Map(), latest = new Map();
     let resetRequested = true, limited = false, displayedAt=Date.now()/1000,lastReconciled=0;
     const option = (value,label,selected) => `<option value="${escapeHtml(value)}" ${String(value) === String(selected) ? "selected" : ""}>${escapeHtml(label)}</option>`;
     container.innerHTML = `<div class="page-controls queries-controls"><label class="host-controls control-field"><span>${textHTML("server")}</span><select class="sk-select" data-server-filter>${option("all",t("all"),model.server)}${state.servers.map(s=>option(s.id,s.label,model.server)).join("")}</select></label>${refreshControls("queries")}</div><div class="toolbar query-filters">
@@ -715,8 +727,8 @@ async function renderQueries(container, page) {
         updatePager(container,model,filtered.length);
         const visible = filtered.slice(model.page*model.pageSize,(model.page+1)*model.pageSize);
         reconcileRows(tbody,visible.map(q=>{
-            const outcome=queryOutcome(q.status),domain=queryDomainName(q),busy=changingDomains.has(q.server.id+":"+domain.toLowerCase());
-            const actions=["allow","deny"].map(action=>`<button class="sk-button btn xs query-${action}" data-query-action="${action}" title="${textHTML("queryDomainAction",{action:t(action),domain:domain || q.domain,server:q.server.label})}" aria-label="${textHTML("queryDomainAction",{action:t(action),domain:domain || q.domain,server:q.server.label})}" ${!domain || !q.server.connected || busy ? "disabled" : ""}>${queryStatusIcon(action === "allow" ? "allowed" : "blocked")}${textHTML(action)}</button>`).join("");
+            const outcome=queryOutcome(q.status),domain=queryDomainName(q),busy=changingDomains.has(domain.toLowerCase());
+            const actions=["allow","deny"].map(action=>`<button class="sk-button btn xs query-${action}" data-query-action="${action}" title="${textHTML("queryDomainAction",{action:t(action),domain:domain || q.domain})}" aria-label="${textHTML("queryDomainAction",{action:t(action),domain:domain || q.domain})}" ${!domain || !q.server.connected || busy ? "disabled" : ""}>${queryStatusIcon(action === "allow" ? "allowed" : "blocked")}${textHTML(action)}</button>`).join("");
             return {key:q._key,html:`<td>${escapeHtml(new Date(q.time*1000).toLocaleString(localeCode()))}</td><td><span class="server-chip s${q.server.id}">${escapeHtml(q.server.label)}</span></td><td title="${escapeHtml(q.client?.ip)}">${escapeHtml(clientNames.get(q.client?.ip)||q.client?.name||q.client?.ip||"–")}</td><td class="mono query-domain">${page.paused ? `<button class="query-detail-link" data-query-details>${escapeHtml(q.domain)}</button>` : escapeHtml(q.domain)}</td><td>${escapeHtml(q.type)}</td><td><span class="query-result">${queryStatusIcon(outcome)}${escapeHtml(queryOutcomeLabel(outcome))}</span></td><td title="${escapeHtml(q.status)}">${escapeHtml(statusLabel(q.status))}</td><td><div class="query-domain-actions">${actions}</div></td>`};
         }));
         for(const row of $$("tr[data-key]",tbody)){row.dataset.queryOutcome=queryOutcome(rows.get(row.dataset.key).status);row.classList.toggle("query-inspectable",!!page.paused);}
@@ -746,12 +758,11 @@ async function renderQueries(container, page) {
         }
         if(button.disabled)return;
         const query=rows.get(button.closest("tr[data-key]").dataset.key);if(!query)return;
-        const domain=queryDomainName(query),type=button.dataset.queryAction,key=query.server.id+":"+domain.toLowerCase();
+        const domain=queryDomainName(query),type=button.dataset.queryAction,key=domain.toLowerCase();
         if(!domain || !query.server.connected || changingDomains.has(key))return;
         changingDomains.add(key);draw();
         try {
-            await saveQueryDomainRule(query.server,domain,type);
-            toast(t(type === "allow" ? "queryAllowSaved" : "queryDenySaved",{domain,server:query.server.label}),"ok");
+            await saveQueryDomainRule(domain,type);
         }catch(error){showError(error);}
         finally {changingDomains.delete(key);draw();}
     };
